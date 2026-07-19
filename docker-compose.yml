@@ -1,0 +1,96 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: traffic_db
+    environment:
+      POSTGRES_USER: traffic_user
+      POSTGRES_PASSWORD: secretpassword
+      POSTGRES_DB: traffic_system_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U traffic_user -d traffic_system_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - traffic_network
+      
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: traffic_queue
+    ports:
+      - "5672:5672"   # Cổng giao tiếp cho code Backend và AI
+      - "15672:15672" 
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - traffic_network
+
+  minio:
+    image: minio/minio
+    container_name: traffic_storage
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000" # Cổng API upload/download file
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: admin_minio
+      MINIO_ROOT_PASSWORD: supersecretpassword
+    volumes:
+      - miniodata:/data
+    networks:
+      - traffic_network
+
+  api:
+    build: 
+      context: ./Backend 
+    container_name: traffic_api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./Backend:/app 
+      - ./models:/models
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    networks:
+      - traffic_network
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+    container_name: traffic_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+    depends_on:
+      api:
+        condition: service_started
+    networks:
+      - traffic_network
+      
+volumes:
+  pgdata:
+  miniodata:
+
+networks:
+  traffic_network:
+    driver: bridge

@@ -1,0 +1,19 @@
+# Môi trường ảo (Miniconda, venv)
+venv/
+env/
+.env/
+.conda/
+miniconda3/
+
+# Bộ nhớ đệm của Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# File chứa biến môi trường (Bảo mật credentials, API keys)
+.env
+.env.local
+.env.*
+
+data/
